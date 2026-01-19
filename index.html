@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>VENORA POS PRO</title>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --dark: #2d3436; --pink: #d63384; --green: #27ae60; --blue: #0984e3; --bg: #f8f9fa; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { font-family: 'Tajawal', sans-serif; margin: 0; background: var(--bg); color: var(--dark); overflow-x: hidden; }
+
+        header { background: var(--dark); color: white; position: sticky; top: 0; z-index: 1000; padding: 5px 0; border-bottom: 3px solid var(--pink); }
+        .nav-scroll { display: flex; overflow-x: auto; white-space: nowrap; padding: 10px; gap: 10px; scrollbar-width: none; }
+        .nav-item { padding: 8px 15px; border-radius: 8px; color: #ccc; cursor: pointer; font-size: 14px; }
+        .nav-item.active { background: var(--pink); color: white; font-weight: bold; }
+
+        .container { padding: 15px; padding-bottom: 80px; }
+        .card { background: white; border-radius: 15px; padding: 15px; margin-bottom: 15px; border: 1px solid #eee; }
+        input, select, textarea { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 10px; font-family: inherit; font-size: 15px; }
+        
+        /* محرر الأكواد */
+        .code-editor { background: #1e1e1e; color: #d4d4d4; font-family: 'Courier New', Courier, monospace; direction: ltr; text-align: left; height: 250px; resize: vertical; padding: 15px; border-radius: 10px; line-height: 1.5; }
+
+        .btn { width: 100%; padding: 14px; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; font-size: 16px; transition: 0.2s; margin-top: 5px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .btn-pink { background: var(--pink); color: white; }
+        .btn-green { background: var(--green); color: white; }
+        .btn-blue { background: var(--blue); color: white; }
+
+        .table-res { overflow-x: auto; margin-top: 10px; }
+        table { width: 100%; border-collapse: collapse; min-width: 400px; }
+        th, td { padding: 12px 8px; text-align: center; border-bottom: 1px solid #eee; font-size: 13px; }
+
+        #login-overlay { position: fixed; inset: 0; background: var(--dark); z-index: 3000; display: flex; justify-content: center; align-items: center; padding: 20px; }
+        .login-box { background: white; padding: 30px; border-radius: 20px; width: 100%; max-width: 350px; text-align: center; }
+        
+        #receipt-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.9); display: none; justify-content: center; align-items: center; z-index: 2000; padding: 20px; }
+        .receipt-content { background: white; width: 100%; max-width: 80mm; padding: 20px; text-align: center; border-radius: 5px; color: #000; }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="login-overlay">
+        <div class="login-box">
+            <h1 style="color: var(--pink);">VENORA</h1>
+            <input type="text" id="u-login" placeholder="اسم المستخدم">
+            <input type="password" id="p-login" placeholder="كلمة المرور">
+            <button class="btn btn-pink" onclick="doLogin()">دخول</button>
+        </div>
+    </div>
+
+    <div id="app" class="hidden">
+        <header>
+            <div class="nav-scroll">
+                <div class="nav-item active" onclick="tab('sales', this)">🛒 المبيعات</div>
+                <div class="nav-item" onclick="tab('inventory', this)">📦 المخزن</div>
+                <div class="nav-item" onclick="tab('users', this)">👥 الموظفين</div>
+                <div class="nav-item" onclick="tab('profits', this)">📊 الأرباح</div>
+                <div class="nav-item" onclick="tab('dev', this)">⚙️ التطوير</div>
+                <div class="nav-item" style="color:#ff7675" onclick="location.reload()">🚪 خروج</div>
+            </div>
+        </header>
+
+        <div class="container">
+            <section id="sales-sec">
+                <div class="card">
+                    <h3>بيع جديد (admin)</h3>
+                    <select id="s-prod" onchange="updatePriceHint()"></select>
+                    <input type="number" id="s-qty" value="1">
+                    <p id="price-hint" style="font-size: 13px; color: var(--pink);"></p>
+                    <button class="btn btn-pink" onclick="addToCart()">+ إضافة للقائمة</button>
+                </div>
+                <div class="card">
+                    <div class="table-res">
+                        <table id="cart-t">
+                            <thead><tr><th>المادة</th><th>السعر</th><th>العدد</th><th>حذف</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                    <h2 style="margin: 15px 0;">الصافي: <span id="cart-total" style="color: var(--pink);">0</span> د.ع</h2>
+                    <button class="btn btn-blue" onclick="previewReceipt()">👁️ معاينة وطباعة الوصل</button>
+                    <button class="btn btn-green" onclick="confirmSale()">✅ إتمام وحفظ العملية</button>
+                </div>
+            </section>
+
+            <section id="inventory-sec" class="hidden">
+                <div class="card">
+                    <h3>📦 إضافة للمخزن</h3>
+                    <input type="text" id="i-name" placeholder="اسم المادة">
+                    <input type="number" id="i-qty" placeholder="الكمية">
+                    <input type="number" id="i-cost" placeholder="سعر الكلفة">
+                    <input type="number" id="i-price" placeholder="سعر البيع">
+                    <button class="btn btn-green" onclick="addInventory()">حفظ في المخزن</button>
+                </div>
+                <div class="card">
+                    <div class="table-res">
+                        <table id="inv-t">
+                            <thead><tr><th>المادة</th><th>العدد</th><th>السعر</th><th>حذف</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section id="dev-sec" class="hidden">
+                <div class="card">
+                    <h3>🛠️ بيئة التطوير وتحديث الكود</h3>
+                    <p style="font-size: 13px; color: #666;">يمكنك كتابة أكواد JavaScript هنا لتطوير البرنامج مباشرة:</p>
+                    <textarea id="dev-code-editor" class="code-editor" spellcheck="false" placeholder="// اكتب الكود هنا...
+// مثال: alert('تم تحديث البرنامج بنجاح');"></textarea>
+                    <button class="btn btn-blue" onclick="runDevCode()">🚀 تحديث النظام وتطبيق الأكواد</button>
+                    <button class="btn btn-green" style="margin-top: 10px;">🖨️ ربط طابعة حرارية (80mm)</button>
+                </div>
+                <div class="card">
+                    <h3>سجل التحديثات</h3>
+                    <ul id="update-log" style="font-size: 12px; color: #555;">
+                        <li>الإصدار 2.5.0 PRO: تم تفعيل محرر الأكواد المباشر.</li>
+                    </ul>
+                </div>
+            </section>
+
+            <section id="users-sec" class="hidden">
+                <div class="card"><h3>👥 إضافة موظف</h3>
+                    <input type="text" id="new-u" placeholder="الاسم"><input type="password" id="new-p" placeholder="الباسورد">
+                    <button class="btn btn-pink" onclick="addUser()">إضافة</button>
+                </div>
+            </section>
+            <section id="profits-sec" class="hidden">
+                <div class="card" style="text-align: center;"><h3>📊 الأرباح الصافية</h3><h1 id="profit-display" style="color: var(--green);">0 د.ع</h1></div>
+            </section>
+        </div>
+    </div>
+
+    <div id="receipt-modal" onclick="this.style.display='none'">
+        <div class="receipt-content" onclick="event.stopPropagation()">
+            <h2>VENORA</h2>
+            <p id="r-date"></p>
+            <hr><div id="r-items" style="text-align: right;"></div><hr>
+            <h3>المجموع: <span id="r-total"></span> د.ع</h3>
+            <p>شكراً لتسوقكم مع VENORA</p>
+        </div>
+    </div>
+
+    <script>
+        let data = JSON.parse(localStorage.getItem('venora_pro')) || { inv: [], cart: [], users: [{u:'Ali', p:'123'}], profits: 0 };
+        const save = () => localStorage.setItem('venora_pro', JSON.stringify(data));
+
+        function doLogin() {
+            const u = document.getElementById('u-login').value, p = document.getElementById('p-login').value;
+            if(data.users.find(x => x.u === u && x.p === p)) {
+                document.getElementById('login-overlay').classList.add('hidden');
+                document.getElementById('app').classList.remove('hidden');
+                render();
+            } else { alert("خطأ في البيانات!"); }
+        }
+
+        function tab(name, el) {
+            document.querySelectorAll('section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(name + '-sec').classList.remove('hidden');
+            document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+            el.classList.add('active');
+        }
+
+        // وظيفة التطوير الجديدة
+        function runDevCode() {
+            const code = document.getElementById('dev-code-editor').value;
+            try {
+                // تنفيذ الكود المكتوب في الخانة
+                eval(code); 
+                const log = document.getElementById('update-log');
+                const time = new Date().toLocaleTimeString();
+                log.innerHTML = `<li>[${time}] تم تنفيذ تحديث كود مخصص بنجاح.</li>` + log.innerHTML;
+                alert("🚀 تم دمج وتحديث الأكواد الجديدة في النظام!");
+            } catch (e) {
+                alert("❌ خطأ في الكود البرمجي: " + e.message);
+            }
+        }
+
+        // الوظائف الأساسية
+        function addInventory() {
+            const n = document.getElementById('i-name').value, q = parseInt(document.getElementById('i-qty').value),
+                  c = parseInt(document.getElementById('i-cost').value), p = parseInt(document.getElementById('i-price').value);
+            if(!n || isNaN(q)) return alert("أكمل البيانات");
+            data.inv.push({id: Date.now(), n, q, c, p}); save(); render();
+            alert("تم الحفظ");
+        }
+
+        function updatePriceHint() {
+            const id = document.getElementById('s-prod').value;
+            const item = data.inv.find(x => x.id == id);
+            document.getElementById('price-hint').innerText = item ? `سعر القطعة: ${item.p} | المخزون: ${item.q}` : '';
+        }
+
+        function addToCart() {
+            const id = document.getElementById('s-prod').value, qty = parseInt(document.getElementById('s-qty').value),
+                  item = data.inv.find(x => x.id == id);
+            if(!item || qty > item.q) return alert("خطأ في الكمية");
+            data.cart.push({...item, cartQty: qty}); render();
+        }
+
+        function confirmSale() {
+            if(!data.cart.length) return;
+            data.cart.forEach(c => {
+                const invItem = data.inv.find(x => x.id === c.id);
+                if(invItem) { invItem.q -= c.cartQty; data.profits += (c.p - c.c) * c.cartQty; }
+            });
+            data.cart = []; save(); render(); alert("تم البيع!");
+        }
+
+        function previewReceipt() {
+            if(!data.cart.length) return;
+            document.getElementById('receipt-modal').style.display = 'flex';
+            document.getElementById('r-date').innerText = new Date().toLocaleString();
+            document.getElementById('r-items').innerHTML = data.cart.map(i => `<div>${i.n} x${i.cartQty} = ${i.p*i.cartQty}</div>`).join('');
+            document.getElementById('r-total').innerText = document.getElementById('cart-total').innerText;
+        }
+
+        function render() {
+            const invT = document.querySelector('#inv-t tbody'), sSelect = document.getElementById('s-prod');
+            invT.innerHTML = ''; sSelect.innerHTML = '<option value="">-- اختر مادة --</option>';
+            data.inv.forEach(i => {
+                invT.innerHTML += `<tr><td>${i.n}</td><td>${i.q}</td><td>${i.p}</td><td><button onclick="delInv(${i.id})">❌</button></td></tr>`;
+                sSelect.innerHTML += `<option value="${i.id}">${i.n}</option>`;
+            });
+            const cartT = document.querySelector('#cart-t tbody');
+            cartT.innerHTML = ''; let total = 0;
+            data.cart.forEach((c, idx) => {
+                total += (c.p * c.cartQty);
+                cartT.innerHTML += `<tr><td>${c.n}</td><td>${c.p}</td><td>${c.cartQty}</td><td><button onclick="data.cart.splice(${idx},1);render()">❌</button></td></tr>`;
+            });
+            document.getElementById('cart-total').innerText = total.toLocaleString();
+            document.getElementById('profit-display').innerText = data.profits.toLocaleString() + " د.ع";
+        }
+        function delInv(id) { data.inv = data.inv.filter(x=>x.id!==id); save(); render(); }
+    // --- كود تثبيت التطويرات (أضفه في النهاية) ---
+
+// 1. دالة لتشغيل الكود المحفوظ فور فتح التطبيق
+(function loadSavedDevCode() {
+    const savedCode = localStorage.getItem('venora_permanent_dev');
+    if (savedCode) {
+        // ننتظر قليلاً لضمان تحميل واجهة النظام الأصلية
+        setTimeout(() => {
+            try {
+                // وضع الكود المحفوظ داخل الخانة ليراه المستخدم
+                const editor = document.getElementById('dev-code-editor');
+                if(editor) editor.value = savedCode;
+                
+                // تنفيذ الكود المحفوظ برمجياً
+                eval(savedCode);
+                console.log("✅ تم استرجاع كافة التطويرات بنجاح");
+            } catch (e) {
+                console.error("خطأ في تشغيل التطويرات المحفوظة:", e);
+            }
+        }, 1000);
+    }
+})();
+
+// 2. تعديل وظيفة الزر لكي يحفظ الكود في الذاكرة الدائمة
+const originalRunDev = window.runDevCode;
+window.runDevCode = function() {
+    const codeArea = document.getElementById('dev-code-editor');
+    if (codeArea) {
+        const newCode = codeArea.value;
+        // حفظ الكود في ذاكرة المتصفح الدائمة (LocalStorage)
+        localStorage.setItem('venora_permanent_dev', newCode);
+        
+        try {
+            eval(newCode); // تنفيذ الكود فوراً
+            alert("✅ تم الحفظ والتثبيت! لن يختفي الكود عند الإغلاق.");
+        } catch (e) {
+            alert("خطأ في الكود: " + e.message);
+        }
+    }
+};
+
+// 3. زر إضافي لمسح التطويرات في حال حدوث خطأ (اختياري)
+console.log("نظام التثبيت الدائم يعمل الآن.. أي كود في خانة التطوير سيصبح ثابتاً.");
+
+    </script>
+</body>
+</html>
